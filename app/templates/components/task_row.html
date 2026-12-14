@@ -1,0 +1,79 @@
+<tr id="task-row-{{ t.id }}" class="border-b border-slate-800/80 hover:bg-slate-800/30 transition-colors">
+    <td class="py-3 px-4">
+        <div class="font-medium text-slate-200 text-sm">{{ t.title }}</div>
+        {% if t.description %}
+        <div class="text-xs text-slate-400 mt-0.5 truncate max-w-md">{{ t.description }}</div>
+        {% endif %}
+    </td>
+    <td class="py-3 px-4">
+        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium uppercase tracking-wider
+            {% if t.priority == 'high' %}bg-rose-500/15 text-rose-300 border border-rose-500/30
+            {% elif t.priority == 'medium' %}bg-amber-500/15 text-amber-300 border border-amber-500/30
+            {% else %}bg-slate-800 text-slate-400 border border-slate-700{% endif %}">
+            {{ t.priority }}
+        </span>
+    </td>
+    <td class="py-3 px-4">
+        {# Status selector: Once Done, it is locked and cannot be undone #}
+        {% if t.status == 'done' %}
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm" title="Completed tasks are locked and cannot be undone">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>Done</span>
+        </span>
+        {% else %}
+        <select name="status"
+            hx-post="/ui/tasks/{{ t.id }}/status"
+            hx-trigger="change"
+            hx-include="this"
+            hx-target="#task-row-{{ t.id }}"
+            hx-swap="outerHTML"
+            class="px-2.5 py-1 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer transition-colors
+            {% if t.status == 'in_progress' %}bg-blue-500/15 text-blue-300 border-blue-500/30
+            {% else %}bg-slate-800 text-slate-300 border-slate-700{% endif %}">
+            <option value="todo" {% if t.status == 'todo' %}selected{% endif %}>To Do</option>
+            <option value="in_progress" {% if t.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+            <option value="done">Done</option>
+        </select>
+        {% endif %}
+    </td>
+    <td class="py-3 px-4 text-xs">
+        {# Dedicated Last Updated By column visible to all roles #}
+        {% set changer_id = t.updated_by_actor_id or t.created_by_user_id %}
+        {% set changed_at = t.updated_at if t.updated_by_actor_id else t.created_at %}
+        <div class="font-medium text-indigo-400">{{ actor_names.get(changer_id, changer_id or "system") if actor_names else (changer_id or "system") }}</div>
+        <div class="text-[11px] text-slate-500">{{ changed_at | relative_time }}</div>
+    </td>
+    <td class="py-3 px-4 text-xs font-mono text-slate-500">
+        {{ t.due_date.strftime('%Y-%m-%d') if t.due_date else '-' }}
+    </td>
+    <td class="py-3 px-4 text-right">
+        <div class="flex items-center justify-end gap-1">
+            {# Edit is available to Members, Admins, and Owners if task is not Done #}
+            {% if can_write and t.status != 'done' %}
+            <button
+                hx-get="/ui/tasks/{{ t.id }}/edit"
+                hx-target="#task-row-{{ t.id }}"
+                hx-swap="outerHTML"
+                class="text-xs text-slate-400 hover:text-indigo-400 transition-colors p-1.5 rounded-lg hover:bg-slate-800"
+                title="Edit Task"
+            >
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            {% endif %}
+
+            {# Delete is ONLY available to Owners and Admins -- completely hidden for Members #}
+            {% if can_delete %}
+            <button
+                hx-delete="/ui/tasks/{{ t.id }}"
+                hx-target="#task-row-{{ t.id }}"
+                hx-swap="outerHTML"
+                hx-confirm="Are you sure you want to delete task '{{ t.title }}'?"
+                class="text-xs text-slate-400 hover:text-rose-400 transition-colors p-1.5 rounded-lg hover:bg-slate-800"
+                title="Delete Task"
+            >
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+            {% endif %}
+        </div>
+    </td>
+</tr>

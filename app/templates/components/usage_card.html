@@ -1,0 +1,54 @@
+<!-- Usage Card Partial -->
+<div id="usage-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+    <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+            <div class="p-2 rounded-xl bg-indigo-500/10 text-indigo-400">
+                <i data-lucide="activity" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h3 class="font-semibold text-sm text-white">Monthly Quota Consumption</h3>
+                <p class="text-xs text-slate-400">UTC Calendar Month Allocation</p>
+            </div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-xs font-semibold
+            {% if quota.usage_percentage >= 90 %}
+                bg-rose-500/10 text-rose-400 border border-rose-500/30
+            {% elif quota.usage_percentage >= 80 %}
+                bg-amber-500/10 text-amber-400 border border-amber-500/30
+            {% else %}
+                bg-emerald-500/10 text-emerald-400 border border-emerald-500/30
+            {% endif %}">
+            {{ quota.usage_percentage }}% used
+        </span>
+    </div>
+
+    <!-- Progress Bar -->
+    <div class="w-full bg-slate-800 rounded-full h-3 mb-4 overflow-hidden border border-slate-700/50">
+        <div class="h-full rounded-full transition-all duration-500
+            {% if quota.usage_percentage >= 90 %}
+                bg-gradient-to-r from-rose-600 to-rose-400
+            {% elif quota.usage_percentage >= 80 %}
+                bg-gradient-to-r from-amber-600 to-amber-400
+            {% else %}
+                bg-gradient-to-r from-indigo-600 to-emerald-400
+            {% endif %}"
+            style="width: {{ [quota.usage_percentage, 100]|min }}%">
+        </div>
+    </div>
+
+    <!-- Metrics Breakdown -->
+    <div class="grid grid-cols-3 gap-4 pt-2 border-t border-slate-800/80 text-xs">
+        <div>
+            <span class="text-slate-400 block mb-0.5">Calls Consumed</span>
+            <span class="font-mono font-semibold text-slate-200 text-sm">{{ "{:,}".format(quota.current_usage) }}</span>
+        </div>
+        <div>
+            <span class="text-slate-400 block mb-0.5">Monthly Limit</span>
+            <span class="font-mono font-semibold text-slate-200 text-sm">{{ "{:,}".format(quota.quota_limit) }}</span>
+        </div>
+        <div>
+            <span class="text-slate-400 block mb-0.5">Rate Limit</span>
+            <span class="font-mono font-semibold text-slate-200 text-sm">{{ quota.rate_limit_per_min }} <span class="text-[10px] text-slate-500 font-normal">req/min</span></span>
+        </div>
+    </div>
+</div>

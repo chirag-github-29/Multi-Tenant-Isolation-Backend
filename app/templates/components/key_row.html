@@ -1,0 +1,56 @@
+<!-- API Key Row Fragment -->
+<tr id="api-key-row-{{ key.id }}" class="border-b border-slate-800/80 hover:bg-slate-800/30 transition-colors">
+    <td class="py-3 px-4">
+        <div class="font-medium text-slate-200 text-sm">{{ key.name }}</div>
+        {% if raw_key %}
+        <div class="mt-2 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs">
+            <div class="flex items-center justify-between mb-1">
+                <span class="font-semibold text-[11px] uppercase tracking-wider text-emerald-400">Save Your Secret Key (Shown Once)</span>
+            </div>
+            <code class="font-mono bg-slate-950 px-2 py-1 rounded text-xs select-all text-emerald-200 block overflow-x-auto border border-emerald-500/20">
+                {{ raw_key }}
+            </code>
+        </div>
+        {% endif %}
+    </td>
+    <td class="py-3 px-4 font-mono text-xs text-slate-400">
+        <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-indigo-300">{{ key.prefix }}...</span>
+    </td>
+    <td class="py-3 px-4 text-xs">
+        {% set scope_val = key.scope.value if key.scope.value is defined else key.scope %}
+        <span class="px-2 py-0.5 rounded font-mono font-semibold uppercase text-[11px]
+            {% if scope_val == 'admin' %}bg-violet-500/10 text-violet-400 border border-violet-500/30
+            {% elif scope_val == 'write' %}bg-blue-500/10 text-blue-400 border border-blue-500/30
+            {% else %}bg-slate-800 text-slate-300 border border-slate-700{% endif %}">
+            {{ scope_val }}
+        </span>
+    </td>
+    <td class="py-3 px-4 text-xs">
+        {% if key.is_active %}
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[11px] font-medium border border-emerald-500/20">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
+        </span>
+        {% else %}
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-400 text-[11px] font-medium border border-rose-500/20">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Revoked
+        </span>
+        {% endif %}
+    </td>
+    <td class="py-3 px-4 text-xs text-slate-500 font-mono">
+        {{ key.created_at.strftime('%Y-%m-%d') if key.created_at else '-' }}
+    </td>
+    <td class="py-3 px-4 text-right">
+        {% if key.is_active and can_delete %}
+        <button
+            hx-delete="/ui/keys/{{ key.id }}"
+            hx-target="#api-key-row-{{ key.id }}"
+            hx-swap="outerHTML"
+            hx-confirm="Are you sure you want to revoke API key '{{ key.name }}'? Any automated client using this key will immediately lose access."
+            class="text-xs text-slate-400 hover:text-rose-400 transition-colors p-1.5 rounded-lg hover:bg-slate-800"
+            title="Revoke Key"
+        >
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+        {% endif %}
+    </td>
+</tr>

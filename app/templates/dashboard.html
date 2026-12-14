@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - {{ tenant.name }} | Nomad{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+    <!-- Top Row: Welcome Banner & Stats -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Quota Progress Card (2 cols) -->
+        <div class="lg:col-span-2">
+            {% include "components/usage_card.html" %}
+        </div>
+
+        <!-- Tenant Overview (1 col) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Tenant Profile</span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                </div>
+                <h2 class="text-lg font-bold text-white">{{ tenant.name }}</h2>
+                <p class="text-xs text-slate-400 font-mono mt-0.5 truncate">UUID: {{ tenant.id }}</p>
+                <div class="mt-4 pt-3 border-t border-slate-800 text-xs text-slate-300 space-y-1.5">
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Tier:</span>
+                        <span class="font-semibold text-indigo-400 uppercase">{{ tenant.tier }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Your Role:</span>
+                        <span class="font-medium text-slate-200 capitalize">{{ ctx.role or "Member" }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="pt-4 mt-2 grid grid-cols-2 gap-2">
+                <a href="#team-members-section" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition-all flex items-center justify-center gap-1.5">
+                    <i data-lucide="users" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span>Team</span>
+                </a>
+                <a href="#new-key-section" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition-all flex items-center justify-center gap-1.5">
+                    <i data-lucide="key" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>API Keys</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Team Members Section -->
+    <div id="team-members-section" class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+        <div class="p-6 border-b border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+                        <i data-lucide="users" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-semibold text-base text-white">Team Members</h3>
+                            <span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-300">
+                                {{ members|length if members else 0 }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5">Manage organization members, assign roles (Member / Admin), and revoke access</p>
+                    </div>
+                </div>
+            </div>
+            {% if is_owner or (ctx and ctx.role == 'admin') %}
+            <button
+                onclick="document.getElementById('invite-member-drawer').classList.toggle('hidden')"
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-1.5 self-start sm:self-auto"
+            >
+                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                <span>Invite Member</span>
+            </button>
+            {% endif %}
+        </div>
+
+        <!-- Hidden Invite Drawer -->
+        {% if is_owner or (ctx and ctx.role == 'admin') %}
+        <div id="invite-member-drawer" class="hidden p-6 bg-slate-950/60 border-b border-slate-800">
+            <h4 class="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-3">Invite New Team Member</h4>
+            <form
+                hx-post="/ui/users"
+                hx-target="#members-table-body"
+                hx-swap="afterbegin"
+                hx-on::after-request="if(event.detail.successful) { this.reset(); document.getElementById('invite-member-drawer').classList.add('hidden'); }"
+                class="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end"
+            >
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Email Address</label>
+                    <input
+                        type="email"
+                        name="email"
+                        required
+                        placeholder="colleague@company.com"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Initial Password</label>
+                    <input
+                        type="password"
+                        name="password"
+                        required
+                        minlength="8"
+                        placeholder="Min 8 characters"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Assigned Role</label>
+                    <select
+                        name="role"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                    >
+                        <option value="member">Member (Read / Write)</option>
+                        {% if is_owner %}
+                        <option value="admin">Admin (Full Management)</option>
+                        {% endif %}
+                    </select>
+                </div>
+                <div>
+                    <button
+                        type="submit"
+                        class="w-full py-2 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 text-white font-medium text-xs shadow-md transition-all flex items-center justify-center gap-1.5"
+                    >
+                        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                        <span>Send Invite</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- Members Table -->
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-slate-800 text-[11px] font-semibold text-slate-400 uppercase tracking-wider bg-slate-950/50">
+                        <th class="py-3 px-4">Member</th>
+                        <th class="py-3 px-4">Role</th>
+                        <th class="py-3 px-4">Status</th>
+                        <th class="py-3 px-4">Joined (UTC)</th>
+                        <th class="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="members-table-body">
+                    {% if members %}
+                        {% for member in members %}
+                            {% include "components/member_row.html" %}
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="5" class="py-8 text-center text-slate-500 text-xs font-mono">
+                                No team members found for this tenant.
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- API Keys Section -->
+    <div id="new-key-section" class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+        <div class="p-6 border-b border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h3 class="font-semibold text-base text-white">Machine-to-Machine API Keys</h3>
+                <p class="text-xs text-slate-400 mt-0.5">High-entropy keys hashed with SHA-256 for external clients</p>
+            </div>
+            {% if can_write %}
+            <button
+                onclick="document.getElementById('create-key-drawer').classList.toggle('hidden')"
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-1.5 self-start sm:self-auto"
+            >
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Generate Key</span>
+            </button>
+            {% endif %}
+        </div>
+
+        <!-- Hidden Generation Drawer -->
+        {% if can_write %}
+        <div id="create-key-drawer" class="hidden p-6 bg-slate-950/60 border-b border-slate-800">
+            <h4 class="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-3">Provision New Key</h4>
+            <form
+                hx-post="/ui/keys"
+                hx-target="#api-keys-table-body"
+                hx-swap="afterbegin"
+                hx-on::after-request="if(event.detail.successful) { this.reset(); document.getElementById('create-key-drawer').classList.add('hidden'); }"
+                class="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end"
+            >
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Key Name / Client Label</label>
+                    <input
+                        type="text"
+                        name="name"
+                        required
+                        placeholder="e.g., Production Worker, CI Pipeline"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Permission Scope</label>
+                    <select
+                        name="scope"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                        <option value="read">Read Only</option>
+                        <option value="write">Read / Write</option>
+                        <option value="admin">Full Admin</option>
+                    </select>
+                </div>
+                <div>
+                    <button
+                        type="submit"
+                        class="w-full py-2 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 text-white font-medium text-xs shadow-md transition-all flex items-center justify-center gap-1.5"
+                    >
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>Generate</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- API Keys Table -->
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-slate-800 text-[11px] font-semibold text-slate-400 uppercase tracking-wider bg-slate-950/50">
+                        <th class="py-3 px-4">Key Label</th>
+                        <th class="py-3 px-4">Prefix</th>
+                        <th class="py-3 px-4">Scope</th>
+                        <th class="py-3 px-4">Status</th>
+                        <th class="py-3 px-4">Issued (UTC)</th>
+                        <th class="py-3 px-4 text-right">Revoke</th>
+                    </tr>
+                </thead>
+                <tbody id="api-keys-table-body">
+                    {% if api_keys %}
+                        {% for key in api_keys %}
+                            {% include "components/key_row.html" %}
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="py-8 text-center text-slate-500 text-xs font-mono">
+                                No active API keys provisioned for this tenant.
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Create Project Inline Bar -->
+    {% if can_write %}
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+        <h4 class="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-3">Add New Project</h4>
+        <form
+            hx-post="/ui/projects"
+            hx-target="#projects-panel"
+            hx-swap="outerHTML"
+            hx-on::after-request="if(event.detail.successful) { this.reset(); }"
+            class="flex flex-col sm:flex-row gap-3"
+        >
+            <input
+                type="text"
+                name="name"
+                required
+                placeholder="Project title (e.g., Campus Recruiting Portal)"
+                class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            >
+            <input
+                type="text"
+                name="description"
+                placeholder="Optional description"
+                class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            >
+            <button
+                type="submit"
+                class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0"
+            >
+                <i data-lucide="folder-plus" class="w-4 h-4"></i>
+                <span>Create Workspace</span>
+            </button>
+        </form>
+    </div>
+    {% endif %}
+
+    <!-- Projects Table Section -->
+    {% with page = projects_page %}
+        {% include "components/projects_table.html" %}
+    {% endwith %}
+</div>
+{% endblock %}

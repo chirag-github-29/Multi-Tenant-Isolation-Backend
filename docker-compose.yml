@@ -1,50 +1,71 @@
+version: '3.8'
+
 services:
-  mysql:
-    image: mysql:8.0
-    restart: always
-    env_file:
-      - .env
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
-      MYSQL_USER: ${MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-    ports:
-      - "3307:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
-  redis:
-    image: redis:7
-    restart: always
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   api:
-    build: .
-    restart: always
-    env_file:
-      - .env
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nomad_new_api
+    restart: unless-stopped
     ports:
       - "8000:8000"
-    volumes:
-      - ./app:/code/app
-      - ./tests:/code/tests
+    environment:
+      - APP_NAME=Nomad_new
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - SECRET_KEY=dev-secret-super-secure-change-in-production-ff1ffcba05537b6e
+      - DATABASE_URL=mysql+aiomysql://nomad_user:nomad_password@mysql:3306/nomad_db
+      - SYNC_DATABASE_URL=mysql+pymysql://nomad_user:nomad_password@mysql:3306/nomad_db
+      - CORS_ALLOWED_ORIGINS=http://localhost:8000
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_FAIL_MODE=open
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=1440
+      - RATE_LIMIT_FREE_PER_MIN=60
+      - RATE_LIMIT_PRO_PER_MIN=600
+      - QUOTA_FREE_PER_MONTH=10000
+      - QUOTA_PRO_PER_MONTH=500000
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
+    volumes:
+      - .:/app
+
+  mysql:
+    image: mysql:8.0
+    container_name: nomad_new_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: nomad_root_password
+      MYSQL_DATABASE: nomad_db
+      MYSQL_USER: nomad_user
+      MYSQL_PASSWORD: nomad_password
+    ports:
+      - "3307:3306"
+    volumes:
+      - nomad_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "nomad_user", "-pnomad_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: nomad_new_redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - nomad_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
 volumes:
-  mysql_data:
+  nomad_mysql_data:
+  nomad_redis_data:

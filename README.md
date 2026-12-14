@@ -1,111 +1,158 @@
-# Multi-Tenant Isolation Backend
+# Nomad_new — Enterprise Multi-Tenant B2B SaaS Platform
 
-A backend system that serves multiple client organizations ("tenants") from shared infrastructure, while guaranteeing strict data isolation, per-tenant rate limiting, usage quotas, and usage metering — the same architecture problem real B2B SaaS products (Slack, Notion, etc.) have to solve.
+A production-grade, multi-tenant B2B SaaS backend and developer portal engineered with **FastAPI**, **SQLAlchemy 2.0 (Async)**, **MySQL 8.0**, **Redis 7**, **Jinja2**, and **HTMX**.
 
-Built to demonstrate backend-engineering fundamentals: concurrency-safe isolation, atomic rate limiting under load, and observability — not just CRUD-with-auth.
+---
 
-## Features
-
-- **Tenant provisioning** — a single API call creates a tenant and issues a unique API key
-- **Data isolation** — every request is authenticated by API key, and every database query is scoped to that tenant through a single shared dependency (`get_current_tenant`). No route can bypass it, and no client input can specify another tenant's ID
-- **Atomic rate limiting** — per-tenant, tier-based request limits enforced via a Redis Lua script (atomic check-and-increment), avoiding the race conditions a naive read-then-write counter would have under concurrent requests
-- **Usage quotas** — monthly per-tenant call limits, enforced the same way as rate limits
-- **Usage metering** — every authenticated request is logged; a `/reports/usage` endpoint aggregates it into a per-tenant, per-endpoint, per-day summary — the shape a billing system would consume
-- **Structured logging** — every log line is tagged with a request ID and tenant ID for traceability
-- **Health checks** — `/health` verifies real MySQL and Redis connectivity, not a hardcoded response
-- **CI pipeline** — GitHub Actions runs the full automated test suite (isolation, rate limiting, provisioning, health) against a fresh MySQL/Redis instance on every push
-
-## Tech Stack
-
-Python · FastAPI · MySQL · Redis · Docker Compose · pytest · Locust
-
-## Architecture
+## 🏛️ System Architecture
 
 ```
-Client
-  │  X-API-Key header
-  ▼
-Middleware (get_current_tenant)
-  │  1. Resolve tenant from API key (401 if invalid)
-  │  2. Check rate limit (Redis, atomic Lua script)
-  │  3. Check monthly quota (Redis, atomic Lua script)
-  │  4. Log usage event
-  ▼
-Route (tenant-scoped query only — no client-supplied tenant_id anywhere)
-  ▼
-MySQL (shared schema, tenant_id column, filtered on every query through the dependency)
+                    ┌────────────────────────────────────────────────────────┐
+                    │                      Client Tier                       │
+                    └───────────┬────────────────────────────────┬───────────┘
+                                │                                │
+                   M2M Traffic  │                                │ Browser Session
+           (X-API-Key: nmd_live_...)                    (Authorization: Bearer <JWT>)
+                                │                                │
+                                ▼                                ▼
+┌────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                 FastAPI Gateway (Uvicorn)                                  │
+│                                                                                            │
+│   ┌────────────────────────────────────────────────────────────────────────────────────┐   │
+│   │                         RequestIdMiddleware (X-Request-ID)                         │   │
+│   └─────────────────────────────────────────┬──────────────────────────────────────────┘   │
+│                                             ▼                                              │
+│   ┌────────────────────────────────────────────────────────────────────────────────────┐   │
+│   │                 Dependency Injection: get_current_auth (app/api/deps.py)           │   │
+│   │  • Dual-Auth: Resolves Caller (JWT claims vs SHA-256 Key Hash)                     │   │
+│   │  • Strict Tenancy: Extracts & contextvars.set(tenant_id)                           │   │
+│   │  • Atomic Rate Limiting: Evaluates Redis Lua Token-Bucket (60 / 600 req/min)       │   │
+│   │  • Quota Accounting: Evaluates Calendar Month Limits (10k / 500k req/month)       │   │
+│   │  • Telemetry: Dispatches non-blocking UsageEvent telemetry record                  │   │
+│   └─────────────────────────────────────────┬──────────────────────────────────────────┘   │
+│                                             ▼                                              │
+│           ┌─────────────────────────────────┴─────────────────────────────────┐            │
+│           ▼                                                                   ▼            │
+│   ┌───────────────────────────────┐                   ┌───────────────────────────────┐    │
+│   │    REST API Routers (M2M)     │                   │    Server-Driven UI (HTMX)    │    │
+│   │  • POST /auth/register        │                   │  • GET /ui/dashboard          │    │
+│   │  • POST /auth/login           │                   │  • POST /ui/keys (Row Swap)   │    │
+│   │  • POST /keys (Single Reveal) │                   │  • POST /ui/projects          │    │
+│   │  • GET /projects (Paginated)  │                   │  • DELETE /ui/projects/{id}   │    │
+│   │  • GET /reports/usage         │                   │  (Returns partial HTML via    │    │
+│   │  (Returns application/json)   │                   │   Jinja2 + Tailwind CSS)      │    │
+│   └───────────────┬───────────────┘                   └───────────────┬───────────────┘    │
+└───────────────────┼───────────────────────────────────────────────────┼────────────────────┘
+                    │                                                   │
+                    ▼                                                   ▼
+┌───────────────────────────────────────┐           ┌────────────────────────────────────────┐
+│        Redis 7 In-Memory Store        │           │           MySQL 8.0 Database           │
+│  • Atomic Lua scripts                 │           │  • Shared Schema with tenant_id        │
+│  • Sliding-window rate limit counters │           │  • Composite indexes:                  │
+│  • Monthly calendar quotas            │           │    (tenant_id, is_deleted)             │
+│  • Fail-open / Fail-closed resilience │           │    (tenant_id, created_at)             │
+└───────────────────────────────────────┘           │  • Soft deletion mixins                │
+                                                    └────────────────────────────────────────┘
 ```
 
-Isolation is enforced structurally: no route ever trusts a client-supplied tenant ID — the tenant is always resolved server-side from the API key before any query runs.
+---
 
-## Getting Started
+## ⚡ Core Engineering Highlights
+
+### 1. Dual-Authentication Strategy
+- **Browser Portal Sessions (`JWT`)**: Signed using `HS256` and the server's 256-bit `SECRET_KEY`. Decodes user role (`owner`, `admin`, `member`) and associated `tenant_id`.
+- **Machine-to-Machine (`API Keys`)**: Generated in high-entropy `nmd_live_<hex32>` format. Only the SHA-256 hash digest is persisted at rest. Raw keys are shown strictly once upon creation.
+
+### 2. Multi-Tenant Data Isolation
+- Queries never accept `tenant_id` from client payloads.
+- The `get_current_auth` dependency resolves the tenant from cryptographic credentials.
+- All ORM queries in `app/services/` enforce `WHERE tenant_id = :tenant_id`.
+- Database indexes are composite: `(tenant_id, is_deleted)` and `(tenant_id, created_at)` for sub-millisecond query execution.
+
+### 3. Redis Lua Atomic Rate Limiting & Monthly Quotas
+- Eliminates race conditions under high concurrency using atomic Redis Lua scripts (`EVAL`).
+- Uses a **fixed-window counter** (`INCR` + `EXPIRE` per calendar minute / month), not a sliding window — simple and race-free, but allows short bursts near window boundaries. Swap in a sorted-set based sliding window in `app/core/rate_limiter.py` if that matters for your traffic pattern.
+- Enforces tier-based limits:
+  - **Free Tier:** 60 req/min, 10,000 requests/month.
+  - **Pro Tier:** 600 req/min, 500,000 requests/month.
+- Configurable **Fail-Open** (`REDIS_FAIL_MODE="open"`) to maintain uptime during transient Redis failures or **Fail-Closed** (`"closed"`) for strict billing protection.
+- Standard response headers injected: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`.
+
+### 4. Login Brute-Force Protection
+- Failed login attempts are tracked independently per-email and per-IP (Redis-backed, with an in-process fallback if Redis is down).
+- Client IP is taken from `request.client.host` by default. Set `TRUST_PROXY_HEADERS=True` in `.env` **only** if the app sits behind a reverse proxy/load balancer that sets `X-Forwarded-For` itself and strips any client-supplied value — otherwise the header can be forged to dodge the per-IP lockout.
+
+### 5. Server-Driven UI (MVT with HTMX)
+- Zero JavaScript build steps, Webpack, or NPM dependencies required.
+- FastAPI renders partial HTML fragments using **Jinja2**; **HTMX** swaps DOM elements dynamically (`hx-swap="outerHTML"`, `hx-swap="afterbegin"`).
+- Dynamic quota progress bar changes color as thresholds are reached (Green < 80%, Amber 80–90%, Red >= 90%).
+
+---
+
+## 🚀 Quickstart Guide
+
+### Option A: Running with Docker Compose (Recommended)
+
+1. **Start all services (FastAPI + MySQL 8.0 + Redis 7):**
+   ```bash
+   docker-compose up --build -d
+   ```
+2. **Seed sample tenants, users, and projects:**
+   ```bash
+   docker-compose exec api python scripts/seed_data.py
+   ```
+3. **Open Developer Portal:**
+   Visit [http://localhost:8000/ui/dashboard](http://localhost:8000/ui/dashboard)
+
+---
+
+### Option B: Local Virtual Environment Setup
+
+1. **Create and activate Python 3.11 virtual environment:**
+   ```bash
+   python -m venv venv
+   # On Windows:
+   .\venv\Scripts\activate
+   # On Linux/macOS:
+   source venv/bin/activate
+   ```
+2. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. **Seed demo data:**
+   ```bash
+   python scripts/seed_data.py
+   ```
+4. **Launch development server:**
+   ```bash
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   ```
+
+---
+
+## 🧪 Automated Testing Suite
+
+Run the complete Pytest suite (tests run against an isolated in-memory async SQLite engine with mocks):
 
 ```bash
-docker-compose up -d --build
+pytest -v
 ```
 
-This starts three containers: `mysql`, `redis`, and `api` (FastAPI on port 8000).
+### Test Coverage Summary
+- `tests/test_auth.py`: Onboarding, user registration, JWT token generation, password verification, and RBAC.
+- `tests/test_api_keys.py`: SHA-256 key hashing, prefix generation, scope enforcement, and instant revocation.
+- `tests/test_tenancy.py`: Verification that Tenant A cannot access, query, or delete Tenant B's data.
+- `tests/test_rate_limiter.py`: Rate limit headers, quota percentages, and Redis fail-open resilience.
+- `tests/test_projects.py`: Pagination calculation and soft-delete verification.
 
-Create a tenant:
+---
+
+## 📈 High-Concurrency Load Testing
+
+Run Locust to stress test multi-tenant throughput:
 
 ```bash
-curl -X POST http://localhost:8000/tenants \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Acme Corp", "tier": "free"}'
+locust -f scripts/run_locust.py --host http://localhost:8000
 ```
-
-Use the returned `api_key` to create and list tasks:
-
-```bash
-curl -X POST http://localhost:8000/tasks \
-  -H "X-API-Key: <your_api_key>" \
-  -H "Content-Type: application/json" \
-  -d '{"title": "My first task"}'
-
-curl http://localhost:8000/tasks -H "X-API-Key: <your_api_key>"
-```
-
-## Running Tests
-
-```bash
-docker-compose exec api pytest tests/ -v
-```
-
-9 tests cover isolation (including a cross-tenant data-leak proof), atomic rate limiting under concurrency, provisioning, and health checks. All run automatically in CI on every push.
-
-## Load Test Results
-
-Ran with [Locust](https://locust.io), simulating up to 60 concurrent tenants continuously provisioning, creating tasks, listing tasks, and attempting cross-tenant reads, sustained across multiple 10+ minute runs.
-
-**Run:** 60 concurrent simulated tenants · 45,000+ total requests across test runs
-
-| Endpoint | Requests | Failures |
-|---|---|---|
-| `POST /tenants` (provision) | 60 | 0 |
-| `POST /tasks` (create) | 15,198 | 0 |
-| `GET /tasks` (list) | 22,974 | 0 |
-| `GET /tasks` (cross-tenant isolation check) | 7,540 | 0 |
-| **Aggregated** | **45,772** | **0 (0%)** |
-
-**Correctness held completely under sustained concurrent load.** Across every run, 0 requests failed and 0 cross-tenant data leaks occurred — over 7,500 cross-tenant read attempts (one tenant's key querying data scoped to a different, randomly-selected tenant) returned zero leaked records. Rate limiting and quota enforcement stayed accurate throughout, and all 60 tenants were provisioned concurrently with no ID collisions or partial failures.
-
-## Project Structure
-
-```
-app/
-├── main.py              # FastAPI app, middleware registration, startup
-├── config.py             # env/config loading
-├── db.py                  # MySQL connection/session
-├── models.py               # Tenant, Task, UsageEvent
-├── deps.py                  # tenant resolution + isolation + rate/quota checks
-├── limits.py                 # atomic Redis rate limiter & quota checker
-├── logging_config.py          # structured logging, request-id middleware
-├── health.py                   # GET /health
-├── routes_tenants.py            # POST /tenants
-├── routes_tasks.py               # POST/GET /tasks
-└── routes_reports.py              # GET /reports/usage
-
-tests/                              # isolation, rate limit, provisioning, health
-loadtest/locustfile.py               # concurrent multi-tenant load test
-.github/workflows/test.yml            # CI
-```
+Open [http://localhost:8089](http://localhost:8089) to configure concurrent users and monitor real-time RPS, p99 latency, and rate-limiting behavior.

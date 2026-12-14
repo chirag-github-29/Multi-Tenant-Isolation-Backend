@@ -1,0 +1,89 @@
+<!-- Team Member Row Fragment -->
+<tr id="member-row-{{ member.id }}" class="border-b border-slate-800/80 hover:bg-slate-800/30 transition-colors">
+    <td class="py-3 px-4">
+        <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-indigo-400 uppercase">
+                {{ member.email[:2] }}
+            </div>
+            <div>
+                <span class="font-medium text-slate-200 text-sm">{{ member.email }}</span>
+                {% if ctx and member.id == ctx.user_id %}
+                <span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">You</span>
+                {% endif %}
+            </div>
+        </div>
+    </td>
+
+    <td class="py-3 px-4 text-xs">
+        {% set role_val = member.role.value if member.role.value is defined else member.role %}
+        {% if ctx and ctx.role == 'owner' and member.id != ctx.user_id and role_val != 'owner' %}
+        <!-- Role selector for owner -->
+        <select
+            name="role"
+            hx-patch="/ui/users/{{ member.id }}/role"
+            hx-target="#member-row-{{ member.id }}"
+            hx-swap="outerHTML"
+            class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-medium text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+        >
+            <option value="member" {% if role_val == 'member' %}selected{% endif %}>Member</option>
+            <option value="admin" {% if role_val == 'admin' %}selected{% endif %}>Admin</option>
+        </select>
+        {% else %}
+        <!-- Static Role Badge -->
+        <span class="px-2.5 py-0.5 rounded font-mono font-semibold uppercase text-[11px]
+            {% if role_val == 'owner' %}bg-purple-500/10 text-purple-400 border border-purple-500/30
+            {% elif role_val == 'admin' %}bg-indigo-500/10 text-indigo-400 border border-indigo-500/30
+            {% else %}bg-slate-800 text-slate-300 border border-slate-700{% endif %}">
+            {{ role_val }}
+        </span>
+        {% endif %}
+    </td>
+
+    <td class="py-3 px-4 text-xs">
+        {% if member.is_active %}
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[11px] font-medium border border-emerald-500/20">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
+        </span>
+        {% else %}
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-400 text-[11px] font-medium border border-rose-500/20">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Inactive
+        </span>
+        {% endif %}
+    </td>
+
+    <td class="py-3 px-4 text-xs text-slate-500 font-mono">
+        {{ member.created_at.strftime('%Y-%m-%d') if member.created_at else '-' }}
+    </td>
+
+    <td class="py-3 px-4 text-right">
+        {% set role_val = member.role.value if member.role.value is defined else member.role %}
+        {% if ctx and member.id == ctx.user_id %}
+        <span class="text-[11px] text-slate-500 italic">Self</span>
+        {% elif role_val == 'owner' %}
+        <span class="text-[11px] text-slate-500">Owner</span>
+        {% elif ctx and (ctx.role == 'owner' or (ctx.role == 'admin' and role_val == 'member')) %}
+            {% if member.is_active %}
+            <button
+                hx-delete="/ui/users/{{ member.id }}"
+                hx-target="#member-row-{{ member.id }}"
+                hx-swap="outerHTML"
+                hx-confirm="Are you sure you want to deactivate member '{{ member.email }}'? They will immediately lose access."
+                class="text-xs text-slate-400 hover:text-rose-400 transition-colors p-1.5 rounded-lg hover:bg-slate-800"
+                title="Deactivate Member"
+            >
+                <i data-lucide="user-x" class="w-4 h-4"></i>
+            </button>
+            {% else %}
+            <button
+                hx-post="/ui/users/{{ member.id }}/reactivate"
+                hx-target="#member-row-{{ member.id }}"
+                hx-swap="outerHTML"
+                class="text-xs text-slate-400 hover:text-emerald-400 transition-colors p-1.5 rounded-lg hover:bg-slate-800"
+                title="Reactivate Member"
+            >
+                <i data-lucide="user-check" class="w-4 h-4"></i>
+            </button>
+            {% endif %}
+        {% endif %}
+    </td>
+</tr>

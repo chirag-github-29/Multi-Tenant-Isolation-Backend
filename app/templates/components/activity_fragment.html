@@ -1,0 +1,16 @@
+{% for item in activity %}
+    {% include "components/activity_item.html" %}
+{% endfor %}
+
+{% if has_more %}
+<div id="load-more-container" class="p-4 border-t border-slate-800/80 text-center">
+    <button
+        hx-get="/ui/projects/{{ project.id }}?offset={{ offset + limit }}"
+        hx-target="#load-more-container"
+        hx-swap="outerHTML"
+        class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition-all"
+    >
+        Load more
+    </button>
+</div>
+{% endif %}

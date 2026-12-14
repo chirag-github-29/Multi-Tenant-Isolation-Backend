@@ -1,0 +1,66 @@
+<tr id="task-row-{{ t.id }}" class="border-b border-indigo-500/30 bg-slate-900/90 transition-colors">
+    <td class="py-3 px-4">
+        <form id="edit-form-{{ t.id }}"
+              hx-post="/ui/tasks/{{ t.id }}/edit"
+              hx-target="#task-row-{{ t.id }}"
+              hx-swap="outerHTML"
+              class="space-y-1.5">
+            <input type="text"
+                   name="title"
+                   value="{{ t.title }}"
+                   required
+                   placeholder="Task title..."
+                   class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-indigo-500/50 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
+            <input type="text"
+                   name="description"
+                   value="{{ t.description or '' }}"
+                   placeholder="Description (optional)..."
+                   class="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+        </form>
+    </td>
+    <td class="py-3 px-4 align-top">
+        <select name="priority"
+                form="edit-form-{{ t.id }}"
+                class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-950 border border-slate-700 text-slate-300 focus:outline-none cursor-pointer">
+            <option value="low" {% if t.priority == 'low' %}selected{% endif %}>Low</option>
+            <option value="medium" {% if t.priority == 'medium' %}selected{% endif %}>Medium</option>
+            <option value="high" {% if t.priority == 'high' %}selected{% endif %}>High</option>
+        </select>
+    </td>
+    <td class="py-3 px-4 align-top">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+            {% if t.status == 'in_progress' %}In Progress{% elif t.status == 'done' %}Done{% else %}To Do{% endif %}
+        </span>
+    </td>
+    <td class="py-3 px-4 align-top text-xs">
+        {% set changer_id = t.updated_by_actor_id or t.created_by_user_id %}
+        {% set changed_at = t.updated_at if t.updated_by_actor_id else t.created_at %}
+        <div class="font-medium text-indigo-400">{{ actor_names.get(changer_id, changer_id or "system") if actor_names else (changer_id or "system") }}</div>
+        <div class="text-[11px] text-slate-500">{{ changed_at | relative_time }}</div>
+    </td>
+    <td class="py-3 px-4 align-top">
+        <input type="date"
+               name="due_date"
+               form="edit-form-{{ t.id }}"
+               value="{{ t.due_date.strftime('%Y-%m-%d') if t.due_date else '' }}"
+               class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-300 focus:outline-none cursor-pointer">
+    </td>
+    <td class="py-3 px-4 align-top text-right">
+        <div class="flex items-center justify-end gap-1.5">
+            <button type="submit"
+                    form="edit-form-{{ t.id }}"
+                    class="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium shadow transition-all flex items-center gap-1"
+                    title="Save Changes">
+                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                <span class="text-[11px]">Save</span>
+            </button>
+            <button hx-get="/ui/tasks/{{ t.id }}/cancel-edit"
+                    hx-target="#task-row-{{ t.id }}"
+                    hx-swap="outerHTML"
+                    class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 text-xs transition-colors"
+                    title="Cancel">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+        </div>
+    </td>
+</tr>

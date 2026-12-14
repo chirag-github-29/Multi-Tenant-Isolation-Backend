@@ -1,0 +1,39 @@
+<div class="px-6 py-4 flex items-start gap-4 hover:bg-slate-800/20 transition-colors">
+    {# Action badge #}
+    <div class="shrink-0 mt-0.5">
+        {% if "create" in item.action %}
+        <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500/15 border border-emerald-500/30">
+            <i data-lucide="plus" class="w-3.5 h-3.5 text-emerald-400"></i>
+        </span>
+        {% elif "update" in item.action %}
+        <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-blue-500/15 border border-blue-500/30">
+            <i data-lucide="pencil" class="w-3.5 h-3.5 text-blue-400"></i>
+        </span>
+        {% elif "delete" in item.action %}
+        <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-500/15 border border-rose-500/30">
+            <i data-lucide="archive" class="w-3.5 h-3.5 text-rose-400"></i>
+        </span>
+        {% else %}
+        <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-700 border border-slate-600">
+            <i data-lucide="activity" class="w-3.5 h-3.5 text-slate-400"></i>
+        </span>
+        {% endif %}
+    </div>
+
+    <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-sm font-medium text-slate-200 font-mono">{{ item.action }}</span>
+            <span class="text-xs text-slate-500">by</span>
+            <span class="text-xs font-medium text-indigo-400">{{ item.actor_name }}</span>
+            <span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-mono">{{ item.actor_type }}</span>
+        </div>
+        {% if item.details %}
+        {# details is Jinja-autoescaped; user-influenced text is safe #}
+        <p class="text-xs text-slate-400 mt-1 font-mono break-all">{{ item.details }}</p>
+        {% endif %}
+        <span class="text-[11px] text-slate-500 mt-0.5 block">
+            {{ item.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}
+            &mdash; {{ item.created_at | relative_time }}
+        </span>
+    </div>
+</div>
